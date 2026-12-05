@@ -60,7 +60,7 @@ env:
   # vcpkg version: 2026.07.29
   # If we change the `VCPKG COMMIT_ID`, please remember:
   # 1. Call `$VCPKG_ROOT/vcpkg x-update-baseline` to update the baseline in `vcpkg.json`.
-  #  Or we may face build issue like 
+  #  Or we may face build issue like
   #  https://github.com/rustdesk/rustdesk/actions/runs/14414119794/job/40427970174
   # 2. Update the `VCPKG_COMMIT_ID` in `ci.yml` and `playground.yml`.
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
@@ -154,13 +154,13 @@ jobs:
           files: |
             rustdesk.sbom.json
 
-    generate-bridge:
+  generate-bridge:
     needs: [validate-update-metadata-keys]
     uses: ./.github/workflows/bridge.yml
     with:
       use-cache: ${{ !inputs.upload-artifact }}
 
-    build-RustDeskTempTopMostWindow:
+  build-RustDeskTempTopMostWindow:
     needs: [validate-update-metadata-keys]
     uses: ./.github/workflows/third-party-RustDeskTempTopMostWindow.yml
     strategy:
@@ -182,7 +182,7 @@ jobs:
       platform: ${{ matrix.job.platform }}
       target_version: Windows10
 
-    build-for-windows-flutter:
+  build-for-windows-flutter:
     name: ${{ matrix.job.target }}
     needs: [build-RustDeskTempTopMostWindow, generate-bridge]
     runs-on: ${{ matrix.job.os }}
@@ -234,23 +234,10 @@ jobs:
           name: ${{ matrix.job.arch == 'aarch64' && 'bridge-artifact-flutter-3.44' || 'bridge-artifact' }}
           path: ./
 
-     - name: Install LLVM and Clang
+      - name: Install LLVM and Clang
         uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
         with:
           version: ${{ env.LLVM_VERSION }}
-
-      - name: Copy RustDesk2.toml config
-        if: ${{ matrix.job.arch == 'x86_64' }}
-        shell: pwsh
-        run: |
-          $dirs = @(
-            "$env:APPDATA\RustDesk\config",
-            "C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config"
-          )
-          foreach ($d in $dirs) {
-            New-Item -ItemType Directory -Force -Path $d | Out-Null
-            Copy-Item -Path "RustDesk2.toml" -Destination (Join-Path $d "RustDesk2.toml") -Force
-          }
 
       - name: Install flutter
         id: flutter
@@ -258,7 +245,7 @@ jobs:
         # subosito only ships an x64 Windows SDK (Flutter's release manifest lists x64 only),
         # so it installs x64 on both arches. The arm64 runner re-bootstraps Dart to arm64 in
         # the next step.
-        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225  # v2.12.0; https://github.com/subosito/flutter-action/issues/277
+        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0; https://github.com/subosito/flutter-action/issues/277
         with:
           channel: "stable"
           flutter-version: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_WINDOWS_ARM_VERSION || env.FLUTTER_VERSION }}
@@ -308,7 +295,7 @@ jobs:
           # The `main` release is re-uploaded in place: a new engine needs its hash here.
           if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 mismatch' }
           Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
-          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+          mv -Force windows-x64-release/* C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
 
       - name: Patch flutter
         # x64 stays on Flutter 3.24.5, which needs the dropdown filter patch.
@@ -469,6 +456,17 @@ jobs:
         with:
           name: ${{ matrix.job.arch == 'aarch64' && 'topmostwindow-artifacts-ARM64' || 'topmostwindow-artifacts-x64' }}
           path: "./rustdesk"
+
+      - name: Embed RustDesk2.toml into Windows build output
+        if: ${{ matrix.job.arch == 'x86_64' && inputs.upload-artifact }}
+        shell: pwsh
+        run: |
+          if (Test-Path "RustDesk2.toml") {
+            Copy-Item -Path "RustDesk2.toml" -Destination "./rustdesk/RustDesk2.toml" -Force
+          } else {
+            Write-Error "RustDesk2.toml not found in repository root."
+            exit 1
+          }
 
       - name: Upload unsigned
         if: env.UPLOAD_ARTIFACT == 'true'
