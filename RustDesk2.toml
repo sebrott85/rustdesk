@@ -1,0 +1,11 @@
+rendezvous_server = 'rs-ny.rustdesk.com:21116'
+nat_type = 2
+serial = 0
+unlock_pin = ''
+
+[options]
+av1-test = 'Y'
+relay-server = 'redesk.sevanto.de'
+local-ip-addr = '192.168.178.108'
+custom-rendezvous-server = 'redesk.sevanto.de'
+key = '81VS9VuA4mRpCaYeYcUlEkhIv2gyDB3Z4Pi2lwYLefY'
