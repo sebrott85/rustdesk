@@ -1129,7 +1129,44 @@ jobs:
       - name: Get Flutter packages (lockfile enforced)
         working-directory: flutter
         run: flutter pub get --enforce-lockfile
+      - name: Apply custom logos and icons (x86_64)
+        if: ${{ matrix.job.arch == 'x86_64' }}
+        shell: pwsh
+        run: |
+          $srcDir = "branding"
+          if (-not (Test-Path $srcDir)) {
+            Write-Host "No branding folder found, skipping custom icons/logos."
+            exit 0
+          }
 
+          $assetTargets = @(
+            "flutter/assets",
+            "res"
+          )
+
+          $files = @("icon.png", "logo.png", "logo_light.png", "logo_dark.png")
+          foreach ($file in $files) {
+            $srcFile = Join-Path $srcDir $file
+            if (Test-Path $srcFile) {
+              foreach ($target in $assetTargets) {
+                if (Test-Path $target) {
+                  Get-ChildItem -Path $target -Filter $file -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+                    Copy-Item -Path $srcFile -Destination $_.FullName -Force
+                    Write-Host "Replaced $($_.FullName)"
+                  }
+                }
+              }
+            }
+          }
+
+          $icoFile = Join-Path $srcDir "icon.ico"
+          if (Test-Path $icoFile) {
+            Get-ChildItem -Path @("flutter/windows", "res") -Filter "*.ico" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+              Copy-Item -Path $icoFile -Destination $_.FullName -Force
+              Write-Host "Replaced icon: $($_.FullName)"
+            }
+          }
+          
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
         with:
