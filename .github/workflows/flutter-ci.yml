@@ -18,9 +18,9 @@ on:
       - "flatpak/**"
 
 jobs:
-  build: # Name deines Jobs in flutter-ci.yml
-    runs-on: ubuntu-latest # falls dort angegeben
+  rustdesk-flutter:
     permissions:
       contents: write
-    steps:
-      - uses: sebrott85/rustdesk/.github/workflows/flutter-build.yml@...
+    uses: sebrott85/rustdesk/.github/workflows/flutter-build.yml@...
+    with:
+      upload-artifact: true
