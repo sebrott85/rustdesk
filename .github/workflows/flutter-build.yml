@@ -117,42 +117,6 @@ jobs:
           RUSTDESK_UPDATE_ED25519_PUBLIC_KEY: ${{ vars.RUSTDESK_UPDATE_ED25519_PUBLIC_KEY }}
         run: python res/update/generate_update_metadata.py check-key
 
-  generate-sbom:
-    needs: [validate-update-metadata-keys]
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: write
-
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          persist-credentials: false
-          submodules: recursive
-
-      - name: Install Syft
-        run: |
-          # Not anchore/sbom-action/download-syft: it runs install.sh from syft's `main` branch.
-          # Unpacked outside the checkout, which `syft dir:.` scans.
-          curl -fsSL -o "$RUNNER_TEMP/syft.tar.gz" https://github.com/anchore/syft/releases/download/v1.42.3/syft_1.42.3_linux_amd64.tar.gz
-          echo "0d6be741479eddd2c8644a288990c04f3df0d609bbc1599a005532a9dff63509  $RUNNER_TEMP/syft.tar.gz" | sha256sum -c -
-          mkdir -p "$RUNNER_TEMP/syft"
-          tar -xzf "$RUNNER_TEMP/syft.tar.gz" -C "$RUNNER_TEMP/syft" syft
-          echo "$RUNNER_TEMP/syft" >> "$GITHUB_PATH"
-
-      - name: Generate SBOM
-        run: |
-          syft dir:. \
-            -o cyclonedx-json=rustdesk.sbom.json
-
-      - name: Publish Release
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
-        if: env.UPLOAD_ARTIFACT == 'true'
-        with:
-          prerelease: true
-          tag_name: ${{ env.TAG_NAME }}
-          files: |
-            rustdesk.sbom.json
 
   generate-bridge:
     needs: [validate-update-metadata-keys]
@@ -171,10 +135,6 @@ jobs:
               target: windows-2022,
               platform: x64,
             }
-          - {
-              target: windows-11-arm,
-              platform: ARM64,
-            }
     with:
       upload-artifact: ${{ inputs.upload-artifact }}
       target: ${{ matrix.job.target }}
@@ -190,8 +150,6 @@ jobs:
       fail-fast: false
       matrix:
         job:
-          # - { target: i686-pc-windows-msvc        , os: windows-2022                  }
-          # - { target: x86_64-pc-windows-gnu       , os: windows-2022                  }
           - {
               target: x86_64-pc-windows-msvc,
               os: windows-2022,
@@ -199,16 +157,6 @@ jobs:
               flutter-arch: x64,
               vcpkg-triplet: x64-windows-static,
               build-args: "--vram",
-            }
-          - {
-              target: aarch64-pc-windows-msvc,
-              os: windows-11-arm,
-              arch: aarch64,
-              flutter-arch: arm64,
-              vcpkg-triplet: arm64-windows-static,
-              # vram is x86/x64-only (NVENC needs CUDA, Intel MediaSDK needs __rdtsc);
-              # no NV/Intel/AMD hardware exists on Windows-on-ARM, so vram stays disabled here.
-              build-args: "",
             }
     steps:
       - name: Export GitHub Actions cache environment variables
@@ -323,6 +271,44 @@ jobs:
         working-directory: flutter
         run: flutter pub get --enforce-lockfile
 
+
+      - name: Apply custom logos and icons (x86_64)
+        if: ${{ matrix.job.arch == 'x86_64' }}
+        shell: pwsh
+        run: |
+          $srcDir = "branding"
+          if (-not (Test-Path $srcDir)) {
+            Write-Host "No branding folder found, skipping custom icons/logos."
+            exit 0
+          }
+
+          $assetTargets = @(
+            "flutter/assets",
+            "res"
+          )
+
+          $files = @("icon.png", "logo.png", "logo_light.png", "logo_dark.png")
+          foreach ($file in $files) {
+            $srcFile = Join-Path $srcDir $file
+            if (Test-Path $srcFile) {
+              foreach ($target in $assetTargets) {
+                if (Test-Path $target) {
+                  Get-ChildItem -Path $target -Filter $file -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+                    Copy-Item -Path $srcFile -Destination $_.FullName -Force
+                    Write-Host "Replaced $($_.FullName)"
+                  }
+                }
+              }
+            }
+          }
+
+          $icoFile = Join-Path $srcDir "icon.ico"
+          if (Test-Path $icoFile) {
+            Get-ChildItem -Path @("flutter/windows", "res") -Filter "*.ico" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+              Copy-Item -Path $icoFile -Destination $_.FullName -Force
+              Write-Host "Replaced icon: $($_.FullName)"
+            }
+          }
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
         with:
@@ -631,6 +617,27 @@ jobs:
           path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
           if-no-files-found: error
 
+      - name: Publish Release
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        with:
+          prerelease: true
+          tag_name: ${{ env.TAG_NAME }}
+          files: |
+            ./SignOutput/rustdesk-*.msi
+            ./SignOutput/rustdesk-*.exe
+
+
+      - name: Upload Windows Flutter EXE and MSI artifacts
+        if: env.UPLOAD_ARTIFACT == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-flutter-${{ matrix.job.arch }}-installer
+          path: |
+            ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
+            ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
+          if-no-files-found: error
+          
       - name: Publish Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
